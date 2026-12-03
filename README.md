@@ -6,9 +6,9 @@ A native macOS SwiftUI application (`DriveAutoSweep.app`) and Python CLI (`drive
 
 ## Download & Install (macOS 13+)
 
-### Option 1: Download Prebuilt `DriveAutoSweep.app` (Recommended)
-1. Download **`DriveAutoSweep-macOS-arm64.zip`** from the [Latest GitHub Release](https://github.com/Vwadhwa11/drive-autosweep/releases/latest).
-2. Unzip it and drag **`DriveAutoSweep.app`** into **`/Applications`**.
+### Option 1: Download Prebuilt `DriveAutoSweep.app` DMG (Recommended)
+1. Download **`DriveAutoSweep-macOS-arm64.dmg`** from the [Latest GitHub Release](https://github.com/Vwadhwa11/drive-autosweep/releases/latest).
+2. Double-click the `.dmg` and drag **`DriveAutoSweep.app`** into the **`Applications`** folder.
 3. If macOS shows an unverified developer prompt (ad-hoc signed build), run once in Terminal or use **Right-Click → Open**:
    ```bash
    xattr -cr /Applications/DriveAutoSweep.app
