@@ -31,13 +31,13 @@ jobs:
           cd DriveAutoSweepApp
           swift run DriveAutoSweepSelfTest
 
-      - name: Build DriveAutoSweep.app
+      - name: Build DriveAutoSweep.app and DMG
         run: |
           bash DriveAutoSweepApp/build_app.sh
-          ditto -c -k --sequesterRsrc --keepParent dist/DriveAutoSweep.app dist/DriveAutoSweep-macOS-arm64.zip
+          bash DriveAutoSweepApp/build_dmg.sh
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/DriveAutoSweep-macOS-arm64.zip
+          files: dist/DriveAutoSweep-macOS-arm64.dmg
           generate_release_notes: true
