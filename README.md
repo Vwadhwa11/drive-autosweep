@@ -1,47 +1,99 @@
 # Drive Auto-Sweep
 
-A macOS utility that automatically identifies local files unutilized for more than **8 weeks (56 days)**, uploads/moves them safely to **Google Drive**, verifies checksums, and leaves a **local shortcut** in place showing that the file now lives in Google Drive only.
+A native macOS SwiftUI application (`DriveAutoSweep.app`) and Python CLI (`drive-sweep`) that automatically reclaims local SSD space by sweeping unused files to **Google Drive**, verifying checksums, and leaving clickable shortcuts in their place.
 
-## Features
+---
 
-- **Accurate macOS Utilization Detection**: Uses macOS Spotlight (`kMDItemLastUsedDate` via `mdls`) combined with `mtime`/`birthtime` instead of raw `atime` (which background macOS indexers/Time Machine routinely touch).
-- **Dual Google Drive Integration**:
-  - **`drive_api` (Google Drive REST API v3)**: OAuth2 PKCE + streaming resumable upload + MD5/size verification before local removal. Consumes **0 bytes** of extra local cache during upload and works even when `Google Drive.app` is closed.
-  - **`drive_app` (Google Drive for Desktop / FileProvider)**: Reads `com.google.drivefs.settings.plist` to locate `~/Library/CloudStorage/GoogleDrive-<email>/My Drive`, copies & verifies files, and calls `NSFileManager.evictUbiquitousItemAtURL:` to free local FileProvider cache space.
-- **Local Shortcuts in Place**:
-  - `webloc` *(default)*: `<filename> [Google Drive].webloc` with macOS Finder blue tag `"Google Drive Only"` and Finder comment pointing directly to the Google Drive URL. Double-clicking opens the file in Google Drive.
-  - `glink`: `<filename>.glink` JSON shortcut recognized by `Google Drive.app`.
-  - `symlink`: Symlink into `~/Library/CloudStorage/GoogleDrive-<email>/My Drive/...` (when using `drive_app` mode).
-- **Safe by Default & Full Restore**:
-  - `scan` / `run` performs a **dry-run** unless `--execute` is passed.
-  - Excludes `.git`, `node_modules`, `.venv`, macOS `.app`/`.xcodeproj` bundles, open files (`lsof`), and existing shortcuts.
-  - Tracks every swept item in `~/.drive-autosweep/manifest.db` so `drive-sweep restore <path>` downloads and verifies it back to its exact original location.
-- **Background Scheduler**: Installs a macOS `launchd` LaunchAgent (`drive-sweep schedule install`).
+## Download & Install (macOS 13+)
 
-## Quick Start
+### Option 1: Download Prebuilt `DriveAutoSweep.app` (Recommended)
+1. Download **`DriveAutoSweep-macOS-arm64.zip`** from the [Latest GitHub Release](https://github.com/Vwadhwa11/drive-autosweep/releases/latest).
+2. Unzip it and drag **`DriveAutoSweep.app`** into **`/Applications`**.
+3. If macOS shows an unverified developer prompt (ad-hoc signed build), run once in Terminal or use **Right-Click → Open**:
+   ```bash
+   xattr -cr /Applications/DriveAutoSweep.app
+   open /Applications/DriveAutoSweep.app
+   ```
+
+### Option 2: Build & Install from Source
+Requires macOS 13+ with Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
-# 1. Install in editable mode (or run with PYTHONPATH=src python3 -m drive_autosweep.cli)
+git clone https://github.com/Vwadhwa11/drive-autosweep.git
+cd drive-autosweep
+./install.sh              # Builds DriveAutoSweep.app, installs to /Applications, and opens it
+# Or include the Python CLI too:
+./install.sh --with-cli
+```
+
+### Option 3: Python CLI Only
+```bash
+git clone https://github.com/Vwadhwa11/drive-autosweep.git
+cd drive-autosweep
 python3 -m pip install -e .
-
-# 2. Check disk space, Google Drive.app state, and API readiness
 drive-sweep status
+```
 
-# 3. Preview what files haven't been used in > 8 weeks (56 days)
-drive-sweep scan
+---
 
-# 4a. Option A: Authenticate Google Drive REST API (recommended when low on disk)
-# Place Desktop OAuth client JSON at ~/.drive-autosweep/credentials.json, then:
-drive-sweep auth
+## Setup: Connecting Google Drive
 
-# 4b. Option B: Or open & sign into Google Drive.app in /Applications
+Drive Auto-Sweep supports two backends (configured in **Settings → Sync Backend**):
 
-# 5. Execute sweep
-drive-sweep run --execute
+### Option A: `Google Drive.app` (Zero OAuth Setup)
+1. Install and sign into [Google Drive for Desktop](https://www.google.com/drive/download/).
+2. Open **Drive Auto-Sweep** — it automatically detects your active `~/Library/CloudStorage/GoogleDrive-<email>/My Drive` mount.
 
-# 6. Restore any swept file back locally
-drive-sweep restore "~/Desktop/report.pdf [Google Drive].webloc"
+### Option B: Google Drive REST API (Turbo Multi-Stream Mode — Best for 10 GB–100 GB+)
+`Google Drive.app` throttles background uploads and caches files locally on your SSD. For **8–16x parallel torrent-style uploads** with **0 bytes of local staging cache**:
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Google Drive API**.
+2. Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID → Desktop app**, then download the JSON file.
+3. In **Drive Auto-Sweep → Settings → Google Drive REST API**:
+   - Click **Load OAuth credentials.json...** and select the downloaded JSON.
+   - Click **Sign In with Google Drive** and complete OAuth in your browser.
+   - *(CLI equivalent: save the JSON to `~/.drive-autosweep/credentials.json` and run `drive-sweep auth`.)*
 
-# 7. Enable daily automatic sweeping via macOS launchd
-drive-sweep schedule install --hours 24
+---
+
+## Key Features
+
+- **Smart macOS Utilization Detection**: Uses Spotlight (`kMDItemLastUsedDate` via CoreServices `MDItem`) combined with modified/created dates instead of raw `atime` (which background macOS daemons touch).
+- **Configurable Rules**:
+  - Default threshold: **12 weeks (`84` days)** unused and **1 MB** minimum file size (presets for `2w`, `4w`, `8w`, `12w`, `6m`, or custom `1–730` days).
+  - Customizable **Watched Folders** (`~/Desktop`, `~/Downloads`, `~/Documents`, etc.).
+  - Optional **Auto-sweep on launch**, **Launch at Login**, and periodic background scheduling (`1h`, `6h`, `24h`, `7d`).
+- **Folder-Grouped Dashboard & Swept Vault**:
+  - Sorted **Largest First** and grouped by folder so the biggest space hogs appear at the top.
+  - Master **Select All / Unselect All** checkbox + folder-level checkboxes + live `MB/s` throughput & ETA.
+- **Torrent-Style Parallel Transfers**:
+  - Concurrent multi-stream uploads (`4–16` workers), single-request `multipart` for files `<= 5 MB`, `32 MiB` resumable chunks for larger files, and `4`-segment parallel `Range` downloads when restoring files `>= 16 MB`.
+- **Shortcuts & Auto-Conversion**:
+  - **`.glink`** (Google Drive.app link), **`.webloc`** (browser redirect with Finder `"Google Drive Only"` blue tag), or **`symlink`** (`Google Drive.app` CloudStorage symlink).
+  - Changing shortcut style in Settings automatically converts existing shortcuts in `~/.drive-autosweep/manifest.db`.
+- **Safety Guards & Auto-Retry Queue**:
+  - Excludes `.git`, `node_modules`, `.venv`, macOS `.app`/`.xcodeproj`/`.photoslibrary` bundles, `CloudStorage` mounts/symlinks, active downloads, and files below minimum size.
+  - Verifies MD5 checksums and waits for cloud ID confirmation before deleting local originals; failed/low-disk items stay safe locally and queue into `pending_sweeps` for automatic retry.
+
+---
+
+## CLI Quick Reference
+
+```bash
+drive-sweep status                       # Disk space, Google Drive.app & API status, manifest summary
+drive-sweep scan                         # Dry-run scan (largest stale files first)
+drive-sweep run --execute                # Sweep eligible files to Google Drive
+drive-sweep convert --shortcut glink     # Convert existing local shortcuts (.webloc / .glink / symlink)
+drive-sweep list                         # List swept files in ~/.drive-autosweep/manifest.db
+drive-sweep restore <path_or_shortcut>   # Download, MD5-verify, and restore a swept file locally
+drive-sweep schedule install --hours 24  # Install macOS launchd background job
+```
+
+## Running Tests
+
+```bash
+# Python CLI & engine tests
+python3 -m pytest -v
+
+# Swift Core tests
+cd DriveAutoSweepApp && swift run DriveAutoSweepSelfTest
 ```
