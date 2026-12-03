@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+build/
+*.egg
+
+# Swift / macOS build artifacts
+DriveAutoSweepApp/.build/
+DriveAutoSweepApp/.swiftpm/
+dist/
+
+# Local user state / secrets (never commit credentials or tokens)
+.drive-autosweep/
+credentials.json
+token.json
+manifest.db*
+*.log
