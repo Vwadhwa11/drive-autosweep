@@ -1,0 +1,43 @@
+name: Release Drive Auto-Sweep
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run Python tests
+        run: |
+          python3 -m pip install pytest requests
+          PYTHONPATH=src python3 -m pytest -v
+
+      - name: Run Swift Core tests
+        run: |
+          cd DriveAutoSweepApp
+          swift run DriveAutoSweepSelfTest
+
+      - name: Build DriveAutoSweep.app
+        run: |
+          bash DriveAutoSweepApp/build_app.sh
+          ditto -c -k --sequesterRsrc --keepParent dist/DriveAutoSweep.app dist/DriveAutoSweep-macOS-arm64.zip
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/DriveAutoSweep-macOS-arm64.zip
+          generate_release_notes: true
